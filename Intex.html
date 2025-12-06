@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gemini Agent</title>
+
+  <!-- Tailwind (via CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+
+  <!-- Material Icons -->
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+  <!-- Prism for code highlighting -->
+  <link href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-javascript.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-python.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-markup.min.js"></script>
+
+  <!-- MathJax -->
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre'] }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" defer></script>
+
+  <style>
+    /* Root theme variables */
+    :root {
+      --bg: #0f1724;
+      --panel: #0b1220;
+      --muted: #9aa4b2;
+      --accent: #16a34a;
+      --accent-soft: rgba(22,163,74,0.12);
+      --glass: rgba(255,255,255,0.03);
+      --danger: #ef4444;
+      --card-radius: 12px;
+    }
+    html[data-theme="light"] {
+      --bg: #f3f4f6;
+      --panel: #ffffff;
+      --muted: #6b7280;
+      --accent: #059669;
+      --accent-soft: rgba(5,150,105,0.08);
+      --glass: rgba(0,0,0,0.02);
+      --danger: #dc2626;
+    }
+
+    html, body {
+      height: 100%;
+      background: linear-gradient(180deg, var(--bg), #071024);
+      color: #e6eef8;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    /* Layout */
+    .app-shell {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 18px;
+      height: 100vh;
+      padding: 18px;
+      box-sizing: border-box;
+    }
+    @media (max-width: 900px) {
+      .app-shell { grid-template-columns: 1fr; padding: 12px; }
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+      border-radius: var(--card-radius);
+      padding: 16px;
+      box-shadow: 0 6px 18px rgba(2,6,23,0.6);
+      min-height: 0;
+    }
+
+    /* Main card */
+    .main {
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, rgba(255,255,255,0.01), transparent);
+      border-radius: var(--card-radius);
+      padding: 12px;
+      box-shadow: 0 6px 18px rgba(2,6,23,0.6);
+      min-height: 0;
+    }
+
+    /* Top bar */
+    .topbar {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      padding: 6px 12px;
+    }
+
+    /* Suggestions */
+    .suggestions {
+      display:flex;
+      gap:8px;
+      overflow:auto;
+      padding:8px 8px;
+    }
+
+    /* Chat area */
+    .chat-area {
+      flex:1;
+      overflow:auto;
+      padding: 16px;
+      scroll-behavior: smooth;
+    }
+
+    /* Custom scrollbar */
+    .chat-area::-webkit-scrollbar { width: 10px; height: 10px; }
+    .chat-area::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    .chat-area::-webkit-scrollbar-track { background: transparent; }
+
+    /* Message bubbles */
+    .msg {
+      display:flex;
+      gap:12px;
+      margin-bottom:12px;
+      align-items:flex-end;
+    }
+    .msg.ai { justify-content:flex-start; }
+    .msg.user { justify-content:flex-end; flex-direction:row-reverse; }
+
+    .avatar {
+      width:36px;
+      height:36px;
+      border-radius:50%;
+      display:inline-grid;
+      place-items:center;
+      background:var(--glass);
+      color:var(--muted);
+      font-size:18px;
+      flex:0 0 36px;
+    }
+
+    .bubble {
+      max-width:78%;
+      padding:12px 14px;
+      border-radius:12px;
+      line-height:1.5;
+      position:relative;
+      box-shadow: 0 6px 18px rgba(2,6,23,0.6);
+    }
+
+    .msg.user .bubble {
+      background: linear-gradient(90deg, rgba(16,185,129,0.12), rgba(16,185,129,0.06));
+      border: 1px solid rgba(16,185,129,0.16);
+      color: #eafaf0;
+      text-align:left;
+    }
+    .msg.ai .bubble {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+      border: 1px solid rgba(255,255,255,0.03);
+      color: #e6eef8;
+    }
+
+    .ai-actions {
+      display:flex;
+      gap:8px;
+      margin-top:8px;
+      align-items:center;
+    }
+    .chip {
+      background:var(--glass);
+      padding:8px 10px;
+      border-radius:999px;
+      font-size:14px;
+      cursor:pointer;
+      border:1px solid rgba(255,255,255,0.03);
+    }
+
+    .status-badge {
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:6px 10px;
+      border-radius:999px;
+      background: rgba(255,255,255,0.02);
+      border:1px solid rgba(255,255,255,0.03);
+      font-size:13px;
+    }
+
+    .dot {
+      width:10px;height:10px;border-radius:999px;
+    }
+    .dot.idle { background: #16a34a; box-shadow: 0 0 6px rgba(22,163,74,0.5); }
+    .dot.thinking { background: #f59e0b; animation: pulse 1s infinite; box-shadow:0 0 8px rgba(245,158,11,0.32); }
+    .dot.error { background: #ef4444; box-shadow:0 0 8px rgba(239,68,68,0.32); }
+
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.25); } 100% { transform: scale(1); } }
+
+    /* Input area */
+    .input-area {
+      padding:12px;
+      border-top:1px solid rgba(255,255,255,0.02);
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+    }
+    textarea.prompt {
+      resize:none;
+      min-height:48px;
+      max-height:220px;
+      width:100%;
+      background:transparent;
+      border:none;
+      outline:none;
+      color:inherit;
+      font-size:15px;
+    }
+
+    /* Small helpers */
+    .muted { color:var(--muted); font-size:13px; }
+    .pill {
+      padding:6px 10px;
+      border-radius:999px;
+      background:var(--glass);
+      display:inline-flex;
+      gap:8px;
+      align-items:center;
+      border:1px solid rgba(255,255,255,0.03);
+    }
+
+    /* Important/Note/Warning box style from requirement */
+    .notice {
+      padding:10px;
+      border-radius:8px;
+      margin:8px 0;
+      background: linear-gradient(90deg, rgba(250,204,21,0.08), rgba(250,204,21,0.02));
+      border-left:4px solid rgba(250,204,21,0.9);
+      color: #fff6e0;
+      font-weight:600;
+    }
+
+    /* Modal big textarea */
+    .export-textarea { width:100%; min-height:200px; background:transparent; color:inherit; border:1px solid rgba(255,255,255,0.04); padding:12px; border-radius:8px; }
+
+    /* small responsive tweaks */
+    @media (max-width:900px) {
+      .sidebar { position:fixed; left:-380px; top:0; bottom:0; width:320px; z-index:80; transition: left 260ms ease; padding-top:48px; }
+      .sidebar.open { left:6px; }
+      .overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:70; display:none; }
+      .overlay.show { display:block; }
+    }
+
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <h5 class="mb-0">Settings</h5>
+          <div class="muted">Gemini Agent</div>
+        </div>
+        <button id="closeSidebarBtn" class="btn btn-sm btn-outline-light d-md-none" title="Close">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Gemini API Key</label>
+        <div class="input-group">
+          <input id="apiKeyInput" type="password" class="form-control form-control-sm" placeholder="Paste your Gemini API key" />
+          <button id="toggleKey" class="btn btn-sm btn-outline-light" title="Show/Hide"><span class="material-icons">visibility</span></button>
+        </div>
+        <div class="muted mt-1" style="font-size:12px">Stored only in your browser (localStorage).</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Model</label>
+        <select id="modelSelect" class="form-select form-select-sm">
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+          <option value="gemini-3-pro-preview">gemini-3-pro-preview</option>
+        </select>
+        <div class="muted mt-1">Select model for requests.</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Max Output Tokens: <span id="maxTokensLabel">1024</span></label>
+        <input id="maxTokens" type="range" min="256" max="4096" step="256" class="form-range" />
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Creativity (Temperature): <span id="tempLabel">0.7</span></label>
+        <input id="temperature" type="range" min="0.0" max="1.0" step="0.1" class="form-range" />
+        <div class="d-flex justify-content-between muted" style="font-size:12px">
+          <span>Precise</span><span>Balanced</span><span>Creative</span>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <div class="form-check form-switch">
+          <input id="streamingToggle" class="form-check-input" type="checkbox" />
+          <label class="form-check-label" for="streamingToggle">Streaming (simulated)</label>
+        </div>
+        <div class="form-check form-switch">
+          <input id="suggestionsToggle" class="form-check-input" type="checkbox" />
+          <label class="form-check-label" for="suggestionsToggle">Show Suggestions</label>
+        </div>
+      </div>
+
+      <div class="mb-3 d-flex align-items-center justify-content-between">
+        <div>Theme</div>
+        <button id="themeToggle" class="btn btn-sm btn-outline-light"><span class="material-icons" id="themeIcon">dark_mode</span></button>
+      </div>
+
+      <div class="mt-4 muted" style="font-size:13px">
+        <strong>Notes:</strong>
+        <ul style="padding-left:18px;margin:6px 0 0 0">
+          <li>API key is stored locally only.</li>
+          <li>File uploads send only metadata.</li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Overlay for mobile -->
+    <div id="overlay" class="overlay"></div>
+
+    <!-- MAIN AREA -->
+    <main class="main">
+      <!-- TOP BAR -->
+      <div class="topbar">
+        <div class="d-flex align-items-center gap-3">
+          <button id="menuBtn" class="btn btn-ghost d-md-none" title="Menu"><span class="material-icons">menu</span></button>
+          <div>
+            <div style="font-weight:700;font-size:18px">Gemini Agent</div>
+            <div class="muted" id="modelLabel" style="font-size:13px">Model: gemini-2.5-flash</div>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+          <div id="statusBadge" class="status-badge">
+            <span id="statusDot" class="dot idle"></span>
+            <span id="statusText">Idle</span>
+          </div>
+          <button id="clearChatBtn" class="btn btn-sm btn-outline-light" title="Clear Chat"><span class="material-icons">delete</span></button>
+        </div>
+      </div>
+
+      <!-- SUGGESTIONS -->
+      <div id="suggestionsBar" class="suggestions mt-2 mb-2">
+        <button class="chip" data-suggestion="Image prompt: cyberpunk samurai">Image prompt: cyberpunk samurai</button>
+        <button class="chip" data-suggestion="Summarize & highlight: Please summarize the following text and highlight key points.">Summarize & highlight</button>
+        <button class="chip" data-suggestion="Explain this code: Please explain what this code does and its time complexity.">Explain this code</button>
+        <button class="chip" data-suggestion="Analyze data: Provide an analysis of the dataset and suggest visualizations.">Analyze data</button>
+      </div>
+
+      <!-- CHAT AREA -->
+      <div id="chatArea" class="chat-area" aria-live="polite"></div>
+
+      <!-- INPUT AREA -->
+      <div class="input-area">
+        <!-- File upload row -->
+        <div class="d-flex gap-2 align-items-center">
+          <label class="btn btn-sm btn-outline-light" for="fileInput"><span class="material-icons">attach_file</span> Attach file</label>
+          <input id="fileInput" type="file" style="display:none" />
+          <div id="filePillContainer" class=""></div>
+          <div class="ms-auto muted" id="listeningIndicator" style="display:none">Listening…</div>
+        </div>
+
+        <!-- Text input row -->
+        <div class="d-flex gap-2 items-center">
+          <button id="micBtn" class="btn btn-light btn-sm" title="Voice input"><span class="material-icons">mic</span></button>
+          <div class="flex-1 rounded p-2" style="background:var(--panel);border-radius:12px;border:1px solid rgba(255,255,255,0.02);">
+            <textarea id="promptInput" class="prompt" placeholder="Ask Gemini anything... (Press Enter to send · Shift+Enter for newline)"></textarea>
+            <div class="d-flex justify-content-between align-items-center mt-1">
+              <div class="muted" style="font-size:13px">Press Enter to send · Shift+Enter for new line</div>
+              <div class="d-flex gap-2">
+                <button id="clearPromptBtn" class="btn btn-sm btn-outline-light" title="Clear"><span class="material-icons">clear</span></button>
+                <button id="sendBtn" class="btn btn-success btn-sm"><span class="material-icons">send</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Export Modal -->
+  <div class="modal fade" id="exportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content" style="background:var(--panel); color:inherit; border:none;">
+        <div class="modal-header">
+          <h5 class="modal-title">Export AI Message</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <textarea id="exportTextarea" class="export-textarea"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button id="exportCopyBtn" class="btn btn-outline-light btn-sm">Copy</button>
+          <button id="exportDownloadBtn" class="btn btn-success btn-sm">Download .txt</button>
+          <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" style="position:fixed;right:16px;bottom:18px;z-index:1000;display:none;padding:12px 16px;border-radius:8px;box-shadow:0 8px 20px rgba(0,0,0,0.5);"></div>
+
+  <!-- Bootstrap JS bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+  /************************************************************************
+   * Gemini Agent - Single file frontend
+   * All logic below. Please read comments for structure.
+   ************************************************************************/
+
+  // ----------------------------
+  // Global state & defaults
+  // ----------------------------
+  const STORAGE_KEY = "gemini-agent-settings-v1";
+  const THEME_KEY = "gemini-agent-theme-v1";
+
+  const defaultState = {
+    history: [],
+    settings: {
+      apiKey: "",
+      model: "gemini-2.5-flash",
+      maxTokens: 1024,
+      temperature: 0.7,
+      streaming: true,
+      showSuggestions: true
+    },
+    currentAudio: null,
+    currentAudioMsgId: null,
+    attachedFile: null,
+    exportingText: ""
+  };
+
+  const state = JSON.parse(JSON.stringify(defaultState));
+
+  // ----------------------------
+  // DOM refs
+  // ----------------------------
+  const apiKeyInput = document.getElementById("apiKeyInput");
+  const toggleKeyBtn = document.getElementById("toggleKey");
+  const modelSelect = document.getElementById("modelSelect");
+  const maxTokensInput = document.getElementById("maxTokens");
+  const maxTokensLabel = document.getElementById("maxTokensLabel");
+  const tempInput = document.getElementById("temperature");
+  const tempLabel = document.getElementById("tempLabel");
+  const streamingToggle = document.getElementById("streamingToggle");
+  const suggestionsToggle = document.getElementById("suggestionsToggle");
+  const themeToggle = document.getElementById("themeToggle");
+  const themeIcon = document.getElementById("themeIcon");
+  const menuBtn = document.getElementById("menuBtn");
+  const closeSidebarBtn = document.getElementById("closeSidebarBtn");
+  const sidebar = document.getElementById("sidebar");
+  const overlay = document.getElementById("overlay");
+  const modelLabel = document.getElementById("modelLabel");
+  const statusText = document.getElementById("statusText");
+  const statusDot = document.getElementById("statusDot");
+  const suggestionsBar = document.getElementById("suggestionsBar");
+  const chatArea = document.getElementById("chatArea");
+  const fileInput = document.getElementById("fileInput");
+  const filePillContainer = document.getElementById("filePillContainer");
+  const promptInput = document.getElementById("promptInput");
+  const micBtn = document.getElementById("micBtn");
+  const listeningIndicator = document.getElementById("listeningIndicator");
+  const sendBtn = document.getElementById("sendBtn");
+  const clearPromptBtn = document.getElementById("clearPromptBtn");
+  const clearChatBtn = document.getElementById("clearChatBtn");
+  const exportModalEl = document.getElementById("exportModal");
+  const exportModal = new bootstrap.Modal(exportModalEl, {});
+  const exportTextarea = document.getElementById("exportTextarea");
+  const exportCopyBtn = document.getElementById("exportCopyBtn");
+  const exportDownloadBtn = document.getElementById("exportDownloadBtn");
+  const toastEl = document.getElementById("toast");
+
+  // ----------------------------
+  // Utilities
+  // ----------------------------
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.settings));
+    } catch (e) { console.warn("Failed to save settings", e); }
+  }
+  function loadSettings() {
+    try {
+      const s = localStorage.getItem(STORAGE_KEY);
+      if (s) {
+        const parsed = JSON.parse(s);
+        Object.assign(state.settings, parsed);
+      }
+    } catch (e) { console.warn("Failed to load settings", e); }
+  }
+  function saveTheme(theme) {
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+  }
+  function loadTheme() {
+    try {
+      return localStorage.getItem(THEME_KEY) || "dark";
+    } catch (e) { return "dark"; }
+  }
+
+  function showToast(message, type = "success") {
+    toastEl.style.display = "block";
+    toastEl.textContent = message;
+    toastEl.style.background = type === "error" ? "linear-gradient(90deg,#ef4444,#e11d48)" : "linear-gradient(90deg,#10b981,#059669)";
+    toastEl.style.color = "white";
+    if (toastEl.dismissTimer) clearTimeout(toastEl.dismissTimer);
+    toastEl.dismissTimer = setTimeout(()=>{ toastEl.style.display="none"; }, 3000);
+  }
+
+  function humanFileSize(bytes, si=false, dp=1) {
+    const thresh = si ? 1000 : 1024;
+    if (Math.abs(bytes) < thresh) { return bytes + ' B'; }
+    const units = si ? ['kB','MB','GB','TB','PB','EB','ZB','YB'] : ['KiB','MiB','GiB','TiB','PiB','EiB','ZiB','YiB'];
+    let u = -1;
+    const r = 10**dp;
+    do {
+      bytes /= thresh;
+      ++u;
+    } while (Math.abs(bytes) >= thresh && u < units.length - 1);
+    return (Math.round(bytes * r) / r).toFixed(dp) + ' ' + units[u];
+  }
+
+  // escapes HTML characters
+  function escapeHtml(unsafe) {
+    return unsafe
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  /**
+   * formatAITextSafe
+   * - Escape HTML
+   * - Convert fenced code blocks to <pre><code class="language-...">...</code></pre>
+   * - Convert **bold** -> <strong>
+   * - Wrap lines starting with Important:/Note:/Warning: into .notice
+   * - Convert double newlines to paragraphs and single newline to <br>
+   */
+  function formatAITextSafe(text) {
+    if (!text && text !== "") return "";
+    // Work on raw text but preserve code blocks
+    // Split by fenced code block markers (```), keep markers
+    const parts = [];
+    let remaining = text;
+    const codeRegex = /```(\w+)?\n([\s\S]*?)```/g;
+    let lastIndex = 0;
+    let match;
+    const segments = [];
+    while ((match = codeRegex.exec(text)) !== null) {
+      const before = text.slice(lastIndex, match.index);
+      if (before) segments.push({ type: "text", content: before });
+      segments.push({ type: "code", lang: match[1] || "", content: match[2] });
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < text.length) segments.push({ type: "text", content: text.slice(lastIndex) });
+
+    // process segments
+    const htmlSegments = segments.map(seg => {
+      if (seg.type === "code") {
+        const codeEscaped = escapeHtml(seg.content);
+        const langClass = seg.lang ? `language-${seg.lang}` : "language-none";
+        return `<pre><code class="${langClass}">${codeEscaped}</code></pre>`;
+      } else {
+        // plain text transformations
+        let t = seg.content;
+        t = escapeHtml(t);
+
+        // Bold **text**
+        t = t.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+
+        // Notices for Important:, Note:, Warning:
+        t = t.replace(/(^|\n)(\s*)(Important:|Note:|Warning:)/g, "$1$2[[[NOTICE:$3]]]");
+
+        // Convert paragraphs: double newline -> </p><p>
+        const paragraphs = t.split(/\n{2,}/).map(par => {
+          // single newlines to <br>
+          const p = par.replace(/\n/g, "<br>");
+          // restore notice markers
+          if (p.includes('[[[NOTICE:')) {
+            return p.replace(/\[\[NOTICE:(Important:|Note:|Warning:)\]\](.*)/s, function(_, label, rest){
+              return `<div class="notice">${label} ${rest.trim()}</div>`;
+            });
+          }
+          return `<p>${p.trim()}</p>`;
+        });
+        return paragraphs.join("");
+      }
+    });
+
+    const combined = htmlSegments.join("");
+    // After injecting code blocks, run Prism highlighting in the containing element after insertion (caller must call Prism.highlightAllUnder)
+    return combined;
+  }
+
+  // ----------------------------
+  // UI helpers: message rendering
+  // ----------------------------
+  function renderHistory() {
+    chatArea.innerHTML = "";
+    state.history.forEach((m, idx) => {
+      const msgId = "msg-" + idx + "-" + (m.role === "model" ? "ai" : "user");
+      const wrapper = document.createElement("div");
+      wrapper.className = `msg ${m.role === "model" ? "ai" : "user"}`;
+      wrapper.setAttribute("data-role", m.role);
+      wrapper.id = msgId;
+
+      const avatar = document.createElement("div");
+      avatar.className = "avatar";
+      avatar.innerHTML = m.role === "model" ? `<span class="material-icons">smart_toy</span>` : `<span class="material-icons">person</span>`;
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      // For user messages, raw escaped text inside <div>
+      if (m.role === "user") {
+        bubble.innerHTML = `<div>${escapeHtml(m.text).replace(/\n/g,"<br>")}</div>`;
+      } else {
+        // AI content: formatted
+        bubble.innerHTML = formatAITextSafe(m.text);
+        // After adding, highlight code blocks and typeset math
+        // Delay to allow to be in DOM
+        setTimeout(()=> {
+          try {
+            Prism.highlightAllUnder(bubble);
+          } catch(e){}
+          try {
+            if (window.MathJax && window.MathJax.typesetPromise) {
+              window.MathJax.typesetPromise([bubble]).catch(()=>{});
+            }
+          } catch(e){}
+        }, 50);
+      }
+
+      wrapper.appendChild(avatar);
+
+      const rightColumn = document.createElement("div");
+      rightColumn.style.display = "flex";
+      rightColumn.style.flexDirection = "column";
+      rightColumn.style.alignItems = m.role === "model" ? "flex-start" : "flex-end";
+      rightColumn.appendChild(bubble);
+
+      // AI action bar
+      if (m.role === "model") {
+        const actions = document.createElement("div");
+        actions.className = "ai-actions";
+
+        // Copy
+        const copyBtn = document.createElement("button");
+        copyBtn.className = "btn btn-sm btn-outline-light";
+        copyBtn.title = "Copy";
+        copyBtn.innerHTML = '<span class="material-icons">content_copy</span>';
+        copyBtn.addEventListener("click", ()=> {
+          navigator.clipboard.writeText(m.text || "").then(()=> showToast("Copied to clipboard")).catch(()=> showToast("Copy failed", "error"));
+        });
+        actions.appendChild(copyBtn);
+
+        // Download
+        const dlBtn = document.createElement("button");
+        dlBtn.className = "btn btn-sm btn-outline-light";
+        dlBtn.title = "Download";
+        dlBtn.innerHTML = '<span class="material-icons">download</span>';
+        dlBtn.addEventListener("click", ()=> {
+          const blob = new Blob([m.text || ""], {type:"text/plain;charset=utf-8"});
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.download = "ai-message.txt"; document.body.appendChild(a);
+          a.click(); a.remove(); URL.revokeObjectURL(url);
+        });
+        actions.appendChild(dlBtn);
+
+        // Export (modal)
+        const expBtn = document.createElement("button");
+        expBtn.className = "btn btn-sm btn-outline-light";
+        expBtn.title = "Export";
+        expBtn.innerHTML = '<span class="material-icons">open_in_new</span>';
+        expBtn.addEventListener("click", ()=> {
+          state.exportingText = m.text || "";
+          exportTextarea.value = state.exportingText;
+          exportModal.show();
+        });
+        actions.appendChild(expBtn);
+
+        // Listen / Stop
+        const listenBtn = document.createElement("button");
+        listenBtn.className = "btn btn-sm btn-outline-light";
+        listenBtn.title = "Listen";
+        listenBtn.innerHTML = '<span class="material-icons">volume_up</span>';
+        let isPlaying = false;
+        listenBtn.addEventListener("click", ()=> {
+          // If already playing this message, stop
+          if (isPlaying) {
+            stopCurrentSpeech();
+            isPlaying = false;
+            listenBtn.innerHTML = '<span class="material-icons">volume_up</span>';
+            return;
+          }
+          // Stop any existing
+          stopCurrentSpeech();
+          const utter = new SpeechSynthesisUtterance(m.text || "");
+          utter.rate = 1;
+          utter.pitch = 1;
+          utter.onend = ()=> {
+            isPlaying = false;
+            listenBtn.innerHTML = '<span class="material-icons">volume_up</span>';
+            state.currentAudio = null;
+            state.currentAudioMsgId = null;
+          };
+          try {
+            window.speechSynthesis.speak(utter);
+            state.currentAudio = utter;
+            state.currentAudioMsgId = msgId;
+            isPlaying = true;
+            listenBtn.innerHTML = '<span class="material-icons">stop</span>';
+          } catch (e) {
+            showToast("Speech synthesis failed", "error");
+          }
+        });
+        actions.appendChild(listenBtn);
+
+        rightColumn.appendChild(actions);
+      }
+
+      wrapper.appendChild(rightColumn);
+      chatArea.appendChild(wrapper);
+    });
+
+    // scroll to bottom
+    setTimeout(()=> { chatArea.scrollTop = chatArea.scrollHeight; }, 30);
+  }
+
+  function stopCurrentSpeech() {
+    try {
+      if (window.speechSynthesis && window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+      }
+    } catch(e){}
+    state.currentAudio = null;
+    state.currentAudioMsgId = null;
+  }
+
+  // ----------------------------
+  // Sidebar behavior (mobile)
+  // ----------------------------
+  function openSidebar() {
+    sidebar.classList.add("open");
+    overlay.classList.add("show");
+  }
+  function closeSidebar() {
+    sidebar.classList.remove("open");
+    overlay.classList.remove("show");
+  }
+  menuBtn.addEventListener("click", openSidebar);
+  closeSidebarBtn.addEventListener("click", closeSidebar);
+  overlay.addEventListener("click", closeSidebar);
+
+  // ----------------------------
+  // Load settings on start
+  // ----------------------------
+  document.addEventListener("DOMContentLoaded", ()=>{
+    loadSettings();
+    // apply to inputs
+    apiKeyInput.value = state.settings.apiKey || "";
+    modelSelect.value = state.settings.model || "gemini-2.5-flash";
+    maxTokensInput.value = state.settings.maxTokens || 1024;
+    maxTokensLabel.textContent = state.settings.maxTokens;
+    tempInput.value = state.settings.temperature || 0.7;
+    tempLabel.textContent = Number(state.settings.temperature).toFixed(1);
+    streamingToggle.checked = state.settings.streaming;
+    suggestionsToggle.checked = state.settings.showSuggestions;
+    suggestionsBar.style.display = state.settings.showSuggestions ? "flex" : "none";
+    modelLabel.textContent = "Model: " + state.settings.model;
+
+    // Theme
+    const theme = loadTheme();
+    document.documentElement.setAttribute("data-theme", theme);
+    themeIcon.textContent = theme === "dark" ? "dark_mode" : "light_mode";
+  });
+
+  // ----------------------------
+  // Input controls listeners
+  // ----------------------------
+  toggleKeyBtn.addEventListener("click", ()=> {
+    if (apiKeyInput.type === "password") { apiKeyInput.type = "text"; toggleKeyBtn.innerHTML = '<span class="material-icons">visibility_off</span>'; }
+    else { apiKeyInput.type = "password"; toggleKeyBtn.innerHTML = '<span class="material-icons">visibility</span>'; }
+  });
+
+  apiKeyInput.addEventListener("input", ()=> {
+    state.settings.apiKey = apiKeyInput.value.trim();
+    saveSettings();
+  });
+
+  modelSelect.addEventListener("change", ()=> {
+    state.settings.model = modelSelect.value;
+    modelLabel.textContent = "Model: " + state.settings.model;
+    saveSettings();
+  });
+
+  maxTokensInput.addEventListener("input", ()=> {
+    const val = Number(maxTokensInput.value);
+    state.settings.maxTokens = val;
+    maxTokensLabel.textContent = val;
+    saveSettings();
+  });
+
+  tempInput.addEventListener("input", ()=> {
+    const v = Number(tempInput.value);
+    state.settings.temperature = v;
+    tempLabel.textContent = v.toFixed(1);
+    saveSettings();
+  });
+
+  streamingToggle.addEventListener("change", ()=> {
+    state.settings.streaming = streamingToggle.checked;
+    saveSettings();
+  });
+
+  suggestionsToggle.addEventListener("change", ()=> {
+    state.settings.showSuggestions = suggestionsToggle.checked;
+    suggestionsBar.style.display = state.settings.showSuggestions ? "flex" : "none";
+    saveSettings();
+  });
+
+  themeToggle.addEventListener("click", ()=> {
+    const current = document.documentElement.getAttribute("data-theme") || "dark";
+    const next = current === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    themeIcon.textContent = next === "dark" ? "dark_mode" : "light_mode";
+    saveTheme(next);
+  });
+
+  // Suggestions chips
+  document.querySelectorAll(".chip").forEach(chip => {
+    chip.addEventListener("click", ()=> {
+      const s = chip.getAttribute("data-suggestion") || "";
+      promptInput.value = s;
+      promptInput.focus();
+      autosizePrompt();
+    });
+  });
+
+  // Autosize textarea
+  function autosizePrompt() {
+    promptInput.style.height = "auto";
+    const newH = Math.min(promptInput.scrollHeight, 220);
+    promptInput.style.height = newH + "px";
+  }
+  promptInput.addEventListener("input", autosizePrompt);
+
+  // File input
+  fileInput.addEventListener("change", ()=> {
+    const f = fileInput.files[0];
+    if (!f) return;
+    state.attachedFile = { name: f.name, size: f.size };
+    renderFilePill();
+  });
+
+  function renderFilePill() {
+    filePillContainer.innerHTML = "";
+    if (!state.attachedFile) return;
+    const pill = document.createElement("div");
+    pill.className = "pill";
+    pill.innerHTML = `<div style="font-size:13px">${escapeHtml(state.attachedFile.name)}</div>
+      <div class="muted" style="font-size:12px">${humanFileSize(state.attachedFile.size)}</div>
+      <button id="clearFileBtn" class="btn btn-sm btn-outline-light" style="margin-left:8px"><span class="material-icons">close</span></button>`;
+    filePillContainer.appendChild(pill);
+    document.getElementById("clearFileBtn").addEventListener("click", ()=> {
+      state.attachedFile = null;
+      fileInput.value = "";
+      renderFilePill();
+    });
+  }
+
+  // Mic / STT
+  let recognition = null;
+  let recognizing = false;
+  function initSTT() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      recognition = null;
+      return;
+    }
+    recognition = new SpeechRecognition();
+    recognition.lang = "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onstart = ()=> {
+      recognizing = true;
+      listeningIndicator.style.display = "block";
+    };
+    recognition.onresult = (e)=> {
+      const transcript = Array.from(e.results).map(r => r[0].transcript).join(" ");
+      promptInput.value = (promptInput.value ? promptInput.value + " " : "") + transcript;
+      autosizePrompt();
+    };
+    recognition.onend = ()=> {
+      recognizing = false;
+      listeningIndicator.style.display = "none";
+    };
+    recognition.onerror = (e)=> {
+      recognizing = false;
+      listeningIndicator.style.display = "none";
+      showToast("Speech recognition error", "error");
+    };
+  }
+  initSTT();
+
+  micBtn.addEventListener("click", ()=> {
+    if (!recognition) {
+      showToast("Speech-to-text is not supported in this browser.", "error");
+      return;
+    }
+    if (recognizing) {
+      recognition.stop();
+      recognizing = false;
+      listeningIndicator.style.display = "none";
+      return;
+    }
+    try {
+      recognition.start();
+    } catch (e) {
+      showToast("Failed to start speech recognition", "error");
+    }
+  });
+
+  // Clear prompt and chat
+  clearPromptBtn.addEventListener("click", ()=> { promptInput.value = ""; autosizePrompt(); });
+  clearChatBtn.addEventListener("click", ()=> {
+    state.history = [];
+    renderHistory();
+    showToast("Chat cleared", "success");
+  });
+
+  // Send message behavior (Enter to send, Shift+Enter newline)
+  promptInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessageFromInput();
+    }
+  });
+  sendBtn.addEventListener("click", sendMessageFromInput);
+
+  // Export modal buttons
+  exportCopyBtn.addEventListener("click", ()=> {
+    navigator.clipboard.writeText(exportTextarea.value || "").then(()=> showToast("Copied"), ()=> showToast("Copy failed","error"));
+  });
+  exportDownloadBtn.addEventListener("click", ()=> {
+    const blob = new Blob([exportTextarea.value || ""], {type:"text/plain;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "exported-ai-message.txt"; document.body.appendChild(a);
+    a.click(); a.remove(); URL.revokeObjectURL(url);
+  });
+
+  // ----------------------------
+  // Gemini API Integration
+  // ----------------------------
+
+  function setStatus(text, stateClass) {
+    statusText.textContent = text;
+    statusDot.className = "dot " + stateClass;
+  }
+
+  async function sendMessageFromInput() {
+    const text = promptInput.value.trim();
+    if (!text) { showToast("Type a message first.", "error"); return; }
+    if (!state.settings.apiKey || state.settings.apiKey.length < 10) {
+      showToast("Paste your Gemini API key in settings first.", "error");
+      return;
+    }
+
+    const fileContext = state.attachedFile ? `[File context: User has attached a file named '${state.attachedFile.name}' of size ${humanFileSize(state.attachedFile.size)}. This frontend only sends metadata, not full file bytes.]` : "";
+    const userTextWithFileContext = text + (fileContext ? "\n\n" + fileContext : "");
+
+    // push user message into history and render
+    state.history.push({ role: "user", text: userTextWithFileContext });
+    renderHistory();
+    promptInput.value = "";
+    autosizePrompt();
+
+    // add a placeholder AI "Thinking..." message
+    const thinkingMessageIndex = state.history.length;
+    const thinkingId = "___thinking___" + Date.now();
+    state.history.push({ role: "model", text: "Thinking..." }); // temporary
+    renderHistory();
+    setStatus("Thinking…", "thinking");
+
+    // Build contents array
+    const contents = state.history.map(m => ({
+      role: m.role,
+      parts: [{ text: m.text }]
+    }));
+
+    const body = {
+      contents,
+      generationConfig: {
+        maxOutputTokens: state.settings.maxTokens,
+        temperature: state.settings.temperature
+      }
+    };
+
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(state.settings.model) +
+      ":generateContent?key=" +
+      encodeURIComponent(state.settings.apiKey);
+
+    // Real fetch with error handling and fallback.
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(()=> controller.abort(), 60000); // 60s timeout
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) {
+        // parse body for additional error info
+        let errorText = "";
+        try { const errJson = await res.json(); errorText = errJson.error?.message || JSON.stringify(errJson); } catch(e) {}
+        throw new Error("API error: " + (errorText || res.statusText || res.status));
+      }
+
+      const data = await res.json();
+      const candidate = data.candidates && data.candidates[0];
+      let aiText = "";
+      if (candidate && candidate.content && candidate.content.parts) {
+        aiText = candidate.content.parts.map(p => p.text || "").join("\n");
+      } else {
+        aiText = "I didn't receive a valid response from the model.";
+      }
+
+      // Simulate streaming if enabled (incremental reveal)
+      if (state.settings.streaming) {
+        // We'll reveal text in chunks
+        const revealIndex = state.history.findIndex(h => h.text === "Thinking...");
+        if (revealIndex >= 0) {
+          // replace with empty then gradually append
+          state.history[revealIndex].text = "";
+          renderHistory();
+          let i = 0;
+          const total = aiText.length;
+          const step = Math.max(8, Math.floor(total / 20));
+          const interval = setInterval(()=> {
+            i = Math.min(total, i + step);
+            state.history[revealIndex].text = aiText.slice(0, i);
+            renderHistory();
+            if (i >= total) {
+              clearInterval(interval);
+              setStatus("Idle", "idle");
+            }
+          }, 90);
+        } else {
+          state.history.push({ role: "model", text: aiText });
+          renderHistory();
+          setStatus("Idle", "idle");
+        }
+      } else {
+        // No streaming
+        const idx = state.history.findIndex(h => h.text === "Thinking...");
+        if (idx >= 0) state.history[idx].text = aiText;
+        else state.history.push({ role: "model", text: aiText });
+        renderHistory();
+        setStatus("Idle", "idle");
+      }
+    } catch (err) {
+      console.error("Gemini API error:", err);
+      // fallback message
+      const fallback = "Gemini API failed to respond. Using fallback.\n\nPossible reasons: network error, invalid API key, insufficient quota, or model not available.\n\nActions: Check API key in settings, ensure model name is correct, open browser devtools -> Network for details.";
+      // replace the thinking message with fallback
+      const idx = state.history.findIndex(h => h.text === "Thinking...");
+      if (idx >= 0) state.history[idx].text = fallback;
+      else state.history.push({ role: "model", text: fallback });
+      renderHistory();
+      setStatus("Error (fallback used)", "error");
+      showToast("Gemini API failed. Using fallback.", "error");
+    }
+  }
+
+  // ----------------------------
+  // Initialize UI state from loaded settings
+  // ----------------------------
+  (function initUIFromState() {
+    // If there's an API key saved, set in both places
+    loadSettings();
+    apiKeyInput.value = state.settings.apiKey || "";
+    modelSelect.value = state.settings.model || "gemini-2.5-flash";
+    maxTokensInput.value = state.settings.maxTokens || 1024;
+    maxTokensLabel.textContent = state.settings.maxTokens || 1024;
+    tempInput.value = state.settings.temperature || 0.7;
+    tempLabel.textContent = (state.settings.temperature || 0.7).toFixed(1);
+    streamingToggle.checked = state.settings.streaming;
+    suggestionsToggle.checked = state.settings.showSuggestions;
+    suggestionsBar.style.display = state.settings.showSuggestions ? "flex" : "none";
+  })();
+
+  // ----------------------------
+  // Misc: Keyboard shortcuts
+  // ----------------------------
+  document.addEventListener("keydown", (e) => {
+    // Ctrl/Cmd+K to focus prompt
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      promptInput.focus();
+      return;
+    }
+  });
+
+  // ----------------------------
+  // Final safety & cleanup
+  // ----------------------------
+  window.addEventListener("beforeunload", ()=> {
+    saveSettings();
+    stopCurrentSpeech();
+  });
+
+  </script>
+</body>
+</html>
